@@ -90,6 +90,23 @@ Flow-family workflows use
 `euler` with simple/normal scheduling and usually keep CFG at 1.0 unless model guidance
 is carried by conditioning, such as `FluxGuidance`.
 
+## Third-party sampler packs (RES4LYF etc.)
+
+Sampler/scheduler packs that register into ComfyUI's global registries work
+automatically: the refine node's `sampler_name` and `scheduler` dropdowns are read
+from `KSampler.SAMPLERS` / `SCHEDULERS`, and resolution goes through the same core
+paths (`sampler_object`, `calculate_sigmas`). RES4LYF's `beta57` and `bong_tangent`
+schedulers, for example, appear and work. The karras caveat above applies to any
+bottom-weighted scheduler in `scheduler` sigma mode: check the start sigma with
+`print_schedule` before trusting a 1–3 step refine.
+
+Stage 1 is a plain sampler stage — replace the workflow `KSampler` with
+`ClownsharKSampler`/`SharkSampler` or anything else freely.
+
+To drive an external sampler stack (e.g. `SamplerCustom` or RES4LYF chains) with the
+exact MrFlow refine schedule, use `MrFlowSigmas` (MODEL + steps/denoise/sigma_mode →
+`SIGMAS` output) in place of `MrFlowMultiRefine`.
+
 ## Presets
 
 Presets are starting points, not validated quality targets for every checkpoint.

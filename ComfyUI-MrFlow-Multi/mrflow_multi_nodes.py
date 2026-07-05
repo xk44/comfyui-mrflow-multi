@@ -457,6 +457,55 @@ class MrFlowVideoUpscaleEncode:
         return (upscaled, {"samples": encoded_latent})
 
 
+def build_refine_sigmas(model, steps: int, denoise: float, sigma_mode: str, scheduler: str):
+    model_sampling = model.get_model_object("model_sampling")
+    sigma_max = model_sigma_max(model_sampling)
+    resolved_mode = resolve_sigma_mode(sigma_mode, sigma_max)
+    device = model.load_device
+
+    if resolved_mode == "scheduler":
+        new_steps = scheduler_step_count(steps, denoise)
+        full_sigmas = comfy.samplers.calculate_sigmas(model_sampling, scheduler, new_steps)
+        sigmas = truncate_for_denoise(full_sigmas, steps).to(device)
+    else:
+        sigmas = direct_sigmas_for_sigma_max(denoise, steps, resolved_mode, sigma_max, device=device)
+
+    return sigmas, resolved_mode, sigma_max
+
+
+class MrFlowSigmas:
+    """Export the MrFlow refine sigma schedule as SIGMAS.
+
+    For driving external sampler stacks (SamplerCustom, RES4LYF ClownsharKSampler
+    chains, etc.) with the exact schedule MrFlowMultiRefine would use.
+    """
+
+    CATEGORY = "MrFlow/Multi"
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "model": ("MODEL",),
+                "steps": ("INT", {"default": 1, "min": 1, "max": 10000}),
+                "denoise": ("FLOAT", {"default": 0.12, "min": 0.0, "max": 1.0, "step": 0.01, "round": 0.001}),
+                "sigma_mode": (
+                    ["auto", "direct_linear", "direct_shifted", "scheduler"],
+                    {"default": "auto"},
+                ),
+                "scheduler": (comfy.samplers.KSampler.SCHEDULERS, {"default": "normal"}),
+            }
+        }
+
+    RETURN_TYPES = ("SIGMAS",)
+    RETURN_NAMES = ("sigmas",)
+    FUNCTION = "build"
+
+    def build(self, model, steps, denoise, sigma_mode, scheduler):
+        sigmas, _, _ = build_refine_sigmas(model, steps, denoise, sigma_mode, scheduler)
+        return (sigmas,)
+
+
 class MrFlowMultiRefine:
     CATEGORY = "MrFlow/Multi"
     DEFAULT_DENOISE = 0.12
@@ -496,19 +545,7 @@ class MrFlowMultiRefine:
     FUNCTION = "refine"
 
     def _build_sigmas(self, model, steps: int, denoise: float, sigma_mode: str, scheduler: str):
-        model_sampling = model.get_model_object("model_sampling")
-        sigma_max = model_sigma_max(model_sampling)
-        resolved_mode = resolve_sigma_mode(sigma_mode, sigma_max)
-        device = model.load_device
-
-        if resolved_mode == "scheduler":
-            new_steps = scheduler_step_count(steps, denoise)
-            full_sigmas = comfy.samplers.calculate_sigmas(model_sampling, scheduler, new_steps)
-            sigmas = truncate_for_denoise(full_sigmas, steps).to(device)
-        else:
-            sigmas = direct_sigmas_for_sigma_max(denoise, steps, resolved_mode, sigma_max, device=device)
-
-        return sigmas, resolved_mode, sigma_max
+        return build_refine_sigmas(model, steps, denoise, sigma_mode, scheduler)
 
     def refine(
         self,
@@ -603,6 +640,7 @@ NODE_CLASS_MAPPINGS = {
     "MrFlowHunyuanVideoPreset": MrFlowHunyuanVideoPreset,
     "MrFlowLTXVPreset": MrFlowLTXVPreset,
     "MrFlowCogVideoXPreset": MrFlowCogVideoXPreset,
+    "MrFlowSigmas": MrFlowSigmas,
     "MrFlowMultiUpscaleEncode": MrFlowMultiUpscaleEncode,
     "MrFlowVideoUpscaleEncode": MrFlowVideoUpscaleEncode,
     "MrFlowMultiRefine": MrFlowMultiRefine,
@@ -631,6 +669,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "MrFlowHunyuanVideoPreset": "Hunyuan Video MrFlow Preset",
     "MrFlowLTXVPreset": "LTXV MrFlow Preset",
     "MrFlowCogVideoXPreset": "CogVideoX MrFlow Preset",
+    "MrFlowSigmas": "MrFlow Sigmas (SIGMAS export)",
     "MrFlowMultiUpscaleEncode": "MrFlow Multi Upscale + Encode",
     "MrFlowVideoUpscaleEncode": "MrFlow Video Upscale + Encode",
     "MrFlowMultiRefine": "MrFlow Multi Refine",
