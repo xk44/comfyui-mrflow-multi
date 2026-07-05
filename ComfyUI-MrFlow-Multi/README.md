@@ -11,8 +11,39 @@ MrFlow pipeline:
 3. Re-encode the upscaled image with the VAE.
 4. Refine briefly at target resolution with explicit model-space sigmas.
 
-Method credit: MrFlow by Xingyu-Zheng et al. Structure and ComfyUI porting
-patterns are based on RealRebelAI's ComfyUI-Rebels-MrFlow.
+Method credit: [MrFlow](https://github.com/Xingyu-Zheng/MrFlow) by Xingyu-Zheng et al.
+(arXiv:2607.01642). Structure and ComfyUI porting patterns are based on
+[RealRebelAI's ComfyUI-Rebels-MrFlow](https://github.com/RealRebelAI/Rebels_MrFlow).
+Licensed Apache-2.0, matching upstream.
+
+## Status
+
+- Verified: node registration and preset execution against ComfyUI source; sigma
+  construction unit- and integration-tested against `comfy.samplers` (KSampler
+  denoise-truncation parity for eps models, direct-sigma path for flow models);
+  all workflow JSONs parse with checked link wiring.
+- NOT yet verified: actual image/video generation quality. Flux 2, Z-Image Turbo,
+  and Krea-2 preset numbers come from upstream references; all other presets are
+  reasoned starting points — treat them as tuning baselines and report back what
+  works.
+
+## Install
+
+```bash
+git clone https://github.com/<owner>/comfyui-mrflow-multi
+ln -s "$(pwd)/comfyui-mrflow-multi/ComfyUI-MrFlow-Multi" /path/to/ComfyUI/custom_nodes/
+```
+
+(or copy the `ComfyUI-MrFlow-Multi` folder into `custom_nodes/`). Restart ComfyUI.
+
+Requirements:
+
+- A recent ComfyUI. No Python dependencies beyond what ComfyUI already ships.
+- An SR model, e.g. `RealESRGAN_x2plus.pth` in `ComfyUI/models/upscale_models/`
+  (any `UPSCALE_MODEL` loader output works).
+
+Load a starter graph from `workflows/` and swap in your installed checkpoint, text
+encoder, VAE, and upscale model filenames.
 
 ## Nodes
 
@@ -75,14 +106,14 @@ Presets are starting points, not validated quality targets for every checkpoint.
 | Pony V7       | `base_25plus1`: 0.12, 25 + 1, cfg 5.0; `base_30plus2`: 0.15, 30 + 2, cfg 5.0                                                                           |
 | Chroma        | `base_26plus1`: 0.12, 26 + 1, cfg 4.0; `base_30plus1`: 0.15, 30 + 1, cfg 4.5                                                                           |
 | SD3.5         | `medium_28plus1`: 0.12, 28 + 1, cfg 4.5; `large_28plus1`: 0.12, 28 + 1, cfg 4.0                                                                        |
-| HiDream       | `full_28plus1`: 0.12, 28 + 1, cfg 5.0; `dev_16plus1`: 0.12, 16 + 1, cfg 1.0; `fast_8plus1`: 0.11, 8 + 1, cfg 1.0                                      |
-| Lumina 2      | `base_24plus1`: 0.12, 24 + 1, cfg 4.0                                                                                                                   |
-| Krea-2        | `base_12plus1`: 0.12, 12 + 1, cfg 4.0; `base_20plus1`: 0.15, 20 + 1, cfg 4.0; `turbo_8plus1`: 0.11, 8 + 1, cfg 1.0                                    |
-| Sana          | `base_20plus1`: 0.12, 20 + 1, cfg 4.5                                                                                                                   |
+| HiDream       | `full_28plus1`: 0.12, 28 + 1, cfg 5.0; `dev_16plus1`: 0.12, 16 + 1, cfg 1.0; `fast_8plus1`: 0.11, 8 + 1, cfg 1.0                                       |
+| Lumina 2      | `base_24plus1`: 0.12, 24 + 1, cfg 4.0                                                                                                                  |
+| Krea-2        | `base_12plus1`: 0.12, 12 + 1, cfg 4.0; `base_20plus1`: 0.15, 20 + 1, cfg 4.0; `turbo_8plus1`: 0.11, 8 + 1, cfg 1.0                                     |
+| Sana          | `base_20plus1`: 0.12, 20 + 1, cfg 4.5                                                                                                                  |
 | NoobAI        | `base_25plus2`: 0.15, 26 + 2, cfg 5.0; `base_30plus3`: 0.20, 26 + 3, cfg 5.0                                                                           |
-| Kolors        | `base_25plus2`: 0.15, 25 + 2, cfg 5.0                                                                                                                   |
-| PixArt Sigma  | `base_20plus2`: 0.15, 20 + 2, cfg 4.5                                                                                                                   |
-| SD1.5         | `base_25plus2`: 0.15, 25 + 2, cfg 7.0                                                                                                                   |
+| Kolors        | `base_25plus2`: 0.15, 25 + 2, cfg 5.0                                                                                                                  |
+| PixArt Sigma  | `base_20plus2`: 0.15, 20 + 2, cfg 4.5                                                                                                                  |
+| SD1.5         | `base_25plus2`: 0.15, 25 + 2, cfg 7.0                                                                                                                  |
 | Wan           | `t2v_20plus1`: 0.12, 20 + 1, cfg 5.0, 81 frames; `t2v_28plus1`: 0.15, 28 + 1, cfg 5.0, 81 frames                                                       |
 | Hunyuan Video | `base_20plus1`: 0.12, 20 + 1, cfg 1.0, 73 frames                                                                                                       |
 | LTXV          | `base_20plus1`: 0.12, 20 + 1, cfg 3.0, 97 frames                                                                                                       |

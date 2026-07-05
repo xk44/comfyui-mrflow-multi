@@ -1,0 +1,13 @@
+[project]
+name = "comfyui-mrflow-multi"
+description = "MrFlow staged-sampling acceleration nodes for SDXL, Illustrious, Pony, Flux 1/2, Anima, Z-Image Turbo, Pony v7, Chroma, SD3.5, HiDream, Lumina 2, Krea-2, Sana, NoobAI, Kolors, PixArt-Sigma, SD1.5, Wan, Hunyuan Video, LTXV, and CogVideoX."
+version = "0.1.0"
+license = { file = "LICENSE" }
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/OWNER/comfyui-mrflow-multi"
+
+[tool.comfy]
+DisplayName = "MrFlow Multi"
+PublisherId = ""
