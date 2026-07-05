@@ -1,0 +1,390 @@
+from __future__ import annotations
+
+import torch
+
+import comfy.sample
+import comfy.samplers
+import comfy.utils
+import folder_paths  # noqa: F401
+
+try:
+    import latent_preview
+except Exception:  # pragma: no cover
+    latent_preview = None
+
+from nodes import MAX_RESOLUTION
+
+try:
+    from .mrflow_multi_sigmas import (
+        direct_sigmas_for_sigma_max,
+        model_sigma_max,
+        resolve_sigma_mode,
+        scheduler_step_count,
+        truncate_for_denoise,
+    )
+except ImportError:  # pragma: no cover
+    from mrflow_multi_sigmas import (
+        direct_sigmas_for_sigma_max,
+        model_sigma_max,
+        resolve_sigma_mode,
+        scheduler_step_count,
+        truncate_for_denoise,
+    )
+
+
+# ComfyUI-MrFlow-Multi
+# MrFlow staged sampling (training-free acceleration) for SDXL, Illustrious,
+# Pony, Flux 1, Flux 2, Anima, and Z-Image Turbo.
+#
+# Method credit: MrFlow — Xingyu-Zheng et al.
+# Port structure credit: RealRebelAI's ComfyUI-Rebels-MrFlow.
+
+
+def _resize_image(image: torch.Tensor, width: int, height: int, method: str = "bicubic") -> torch.Tensor:
+    samples = image.movedim(-1, 1)
+    resized = comfy.utils.common_upscale(samples, width, height, method, "disabled")
+    return resized.movedim(1, -1)
+
+
+def _run_upscale_model(upscale_model, image):
+    from comfy_extras.nodes_upscale_model import ImageUpscaleWithModel
+
+    if hasattr(ImageUpscaleWithModel, "execute"):
+        try:
+            return ImageUpscaleWithModel.execute(upscale_model, image)[0]
+        except TypeError:
+            return ImageUpscaleWithModel().execute(upscale_model, image)[0]
+    return ImageUpscaleWithModel().upscale(upscale_model, image)[0]
+
+
+def _fix_latent_channels(model, latent_samples, latent_dict):
+    try:
+        return comfy.sample.fix_empty_latent_channels(
+            model,
+            latent_samples,
+            latent_dict.get("downscale_ratio_spacial", None),
+            latent_dict.get("downscale_ratio_temporal", None),
+        )
+    except TypeError:
+        return comfy.sample.fix_empty_latent_channels(model, latent_samples)
+
+
+def _round16(value: float) -> int:
+    return max(16, int(round(float(value) / 16.0)) * 16)
+
+
+class MrFlowMultiPresetBase:
+    PRESETS: dict[str, dict[str, float | int]] = {}
+    DEFAULT_PRESET: str = ""
+    DEFAULT_TARGET_WIDTH = 1024
+    DEFAULT_TARGET_HEIGHT = 1024
+    CATEGORY = "MrFlow/Multi"
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "target_width": (
+                    "INT",
+                    {
+                        "default": cls.DEFAULT_TARGET_WIDTH,
+                        "min": 64,
+                        "max": MAX_RESOLUTION,
+                        "step": 16,
+                    },
+                ),
+                "target_height": (
+                    "INT",
+                    {
+                        "default": cls.DEFAULT_TARGET_HEIGHT,
+                        "min": 64,
+                        "max": MAX_RESOLUTION,
+                        "step": 16,
+                    },
+                ),
+                "preset": (list(cls.PRESETS.keys()), {"default": cls.DEFAULT_PRESET}),
+                "upscale_factor": ("FLOAT", {"default": 2.0, "min": 1.0, "max": 8.0, "step": 0.05}),
+            }
+        }
+
+    RETURN_TYPES = ("INT", "INT", "INT", "INT", "FLOAT", "INT", "INT", "FLOAT")
+    RETURN_NAMES = (
+        "low_width",
+        "low_height",
+        "target_width",
+        "target_height",
+        "refine_denoise",
+        "stage1_steps",
+        "refine_steps",
+        "cfg",
+    )
+    FUNCTION = "build"
+
+    def build(self, target_width: int, target_height: int, preset: str, upscale_factor: float):
+        preset_cfg = self.PRESETS[preset]
+        return (
+            _round16(target_width / upscale_factor),
+            _round16(target_height / upscale_factor),
+            int(target_width),
+            int(target_height),
+            float(preset_cfg["denoise"]),
+            int(preset_cfg["stage1_steps"]),
+            int(preset_cfg["refine_steps"]),
+            float(preset_cfg["cfg"]),
+        )
+
+
+class MrFlowSDXLPreset(MrFlowMultiPresetBase):
+    PRESETS = {
+        "base_25plus2": {"denoise": 0.15, "stage1_steps": 25, "refine_steps": 2, "cfg": 6.0},
+        "base_30plus3": {"denoise": 0.20, "stage1_steps": 30, "refine_steps": 3, "cfg": 6.0},
+    }
+    DEFAULT_PRESET = "base_25plus2"
+    DEFAULT_TARGET_WIDTH = 2048
+    DEFAULT_TARGET_HEIGHT = 2048
+    CATEGORY = "MrFlow/Multi/SDXL"
+
+
+class MrFlowIllustriousPreset(MrFlowMultiPresetBase):
+    PRESETS = {
+        "base_25plus2": {"denoise": 0.15, "stage1_steps": 26, "refine_steps": 2, "cfg": 5.5},
+        "base_30plus3": {"denoise": 0.20, "stage1_steps": 26, "refine_steps": 3, "cfg": 5.5},
+    }
+    DEFAULT_PRESET = "base_25plus2"
+    DEFAULT_TARGET_WIDTH = 2048
+    DEFAULT_TARGET_HEIGHT = 2048
+    CATEGORY = "MrFlow/Multi/Illustrious"
+
+
+class MrFlowPonyPreset(MrFlowMultiPresetBase):
+    PRESETS = {
+        "base_25plus2": {"denoise": 0.15, "stage1_steps": 26, "refine_steps": 2, "cfg": 7.0},
+        "base_30plus3": {"denoise": 0.20, "stage1_steps": 26, "refine_steps": 3, "cfg": 7.0},
+    }
+    DEFAULT_PRESET = "base_25plus2"
+    DEFAULT_TARGET_WIDTH = 2048
+    DEFAULT_TARGET_HEIGHT = 2048
+    CATEGORY = "MrFlow/Multi/Pony"
+
+
+class MrFlowFlux1Preset(MrFlowMultiPresetBase):
+    PRESETS = {
+        "dev_12plus1": {"denoise": 0.12, "stage1_steps": 12, "refine_steps": 1, "cfg": 1.0},
+        "dev_20plus1": {"denoise": 0.12, "stage1_steps": 20, "refine_steps": 1, "cfg": 1.0},
+        "schnell_4plus1": {"denoise": 0.11, "stage1_steps": 4, "refine_steps": 1, "cfg": 1.0},
+    }
+    DEFAULT_PRESET = "dev_12plus1"
+    CATEGORY = "MrFlow/Multi/Flux 1"
+
+
+class MrFlowFlux2Preset(MrFlowMultiPresetBase):
+    PRESETS = {
+        "base4b_12plus1": {"denoise": 0.12, "stage1_steps": 12, "refine_steps": 1, "cfg": 4.0},
+        "base9b_12plus1": {"denoise": 0.12, "stage1_steps": 12, "refine_steps": 1, "cfg": 4.0},
+        "4b_4plus1": {"denoise": 0.25, "stage1_steps": 4, "refine_steps": 1, "cfg": 1.0},
+        "9b_4plus1": {"denoise": 0.25, "stage1_steps": 4, "refine_steps": 1, "cfg": 1.0},
+    }
+    DEFAULT_PRESET = "base9b_12plus1"
+    CATEGORY = "MrFlow/Multi/Flux 2"
+
+
+class MrFlowAnimaPreset(MrFlowMultiPresetBase):
+    PRESETS = {
+        "base_16plus1": {"denoise": 0.12, "stage1_steps": 16, "refine_steps": 1, "cfg": 4.0},
+        "base_24plus1": {"denoise": 0.15, "stage1_steps": 24, "refine_steps": 1, "cfg": 4.5},
+    }
+    DEFAULT_PRESET = "base_16plus1"
+    CATEGORY = "MrFlow/Multi/Anima"
+
+
+class MrFlowZITPreset(MrFlowMultiPresetBase):
+    PRESETS = {
+        "9plus1": {"denoise": 0.11, "stage1_steps": 9, "refine_steps": 1, "cfg": 1.0},
+        "9plus2": {"denoise": 0.13, "stage1_steps": 9, "refine_steps": 2, "cfg": 1.0},
+        "12plus1": {"denoise": 0.11, "stage1_steps": 12, "refine_steps": 1, "cfg": 1.0},
+    }
+    DEFAULT_PRESET = "9plus1"
+    CATEGORY = "MrFlow/Multi/Z-Image Turbo"
+
+
+class MrFlowMultiUpscaleEncode:
+    CATEGORY = "MrFlow/Multi"
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "image": ("IMAGE",),
+                "vae": ("VAE",),
+                "upscale_model": ("UPSCALE_MODEL",),
+                "target_width": ("INT", {"default": 1024, "min": 64, "max": MAX_RESOLUTION, "step": 16}),
+                "target_height": ("INT", {"default": 1024, "min": 64, "max": MAX_RESOLUTION, "step": 16}),
+                "resize_method": (["bicubic", "bilinear", "area", "nearest-exact"], {"default": "bicubic"}),
+            }
+        }
+
+    RETURN_TYPES = ("IMAGE", "LATENT")
+    RETURN_NAMES = ("upscaled_image", "prepared_latent")
+    FUNCTION = "prepare"
+
+    def prepare(self, image, vae, upscale_model, target_width: int, target_height: int, resize_method: str):
+        upscaled = _run_upscale_model(upscale_model, image)
+        if upscaled.shape[2] != target_width or upscaled.shape[1] != target_height:
+            upscaled = _resize_image(upscaled, target_width, target_height, method=resize_method)
+
+        if upscaled.shape[0] > 1:
+            latent_batches = []
+            for i in range(upscaled.shape[0]):
+                latent_batches.append(vae.encode(upscaled[i : i + 1]))
+            encoded_latent = torch.cat(latent_batches, dim=0)
+        else:
+            encoded_latent = vae.encode(upscaled)
+        return (upscaled, {"samples": encoded_latent})
+
+
+class MrFlowMultiRefine:
+    CATEGORY = "MrFlow/Multi"
+    DEFAULT_DENOISE = 0.12
+    DEFAULT_STEPS = 1
+    DEFAULT_CFG = 1.0
+    DEFAULT_SIGMA_MODE = "auto"
+    DEFAULT_SCHEDULER = "normal"
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "model": ("MODEL",),
+                "vae": ("VAE",),
+                "positive": ("CONDITIONING",),
+                "negative": ("CONDITIONING",),
+                "latent_image": ("LATENT",),
+                "seed": (
+                    "INT",
+                    {"default": 2026, "min": 0, "max": 0xFFFFFFFFFFFFFFFF, "control_after_generate": True},
+                ),
+                "steps": ("INT", {"default": cls.DEFAULT_STEPS, "min": 1, "max": 10000}),
+                "cfg": ("FLOAT", {"default": cls.DEFAULT_CFG, "min": 0.0, "max": 100.0, "step": 0.1, "round": 0.01}),
+                "sampler_name": (comfy.samplers.KSampler.SAMPLERS,),
+                "denoise": ("FLOAT", {"default": cls.DEFAULT_DENOISE, "min": 0.0, "max": 1.0, "step": 0.01, "round": 0.001}),
+                "sigma_mode": (
+                    ["auto", "direct_linear", "direct_shifted", "scheduler"],
+                    {"default": cls.DEFAULT_SIGMA_MODE},
+                ),
+                "scheduler": (comfy.samplers.KSampler.SCHEDULERS, {"default": cls.DEFAULT_SCHEDULER}),
+                "print_schedule": ("BOOLEAN", {"default": False}),
+            }
+        }
+
+    RETURN_TYPES = ("LATENT", "IMAGE")
+    RETURN_NAMES = ("refined_latent", "refined_image")
+    FUNCTION = "refine"
+
+    def _build_sigmas(self, model, steps: int, denoise: float, sigma_mode: str, scheduler: str):
+        model_sampling = model.get_model_object("model_sampling")
+        sigma_max = model_sigma_max(model_sampling)
+        resolved_mode = resolve_sigma_mode(sigma_mode, sigma_max)
+        device = model.load_device
+
+        if resolved_mode == "scheduler":
+            new_steps = scheduler_step_count(steps, denoise)
+            full_sigmas = comfy.samplers.calculate_sigmas(model_sampling, scheduler, new_steps)
+            sigmas = truncate_for_denoise(full_sigmas, steps).to(device)
+        else:
+            sigmas = direct_sigmas_for_sigma_max(denoise, steps, resolved_mode, sigma_max, device=device)
+
+        return sigmas, resolved_mode, sigma_max
+
+    def refine(
+        self,
+        model,
+        vae,
+        positive,
+        negative,
+        latent_image,
+        seed,
+        steps,
+        cfg,
+        sampler_name,
+        denoise,
+        sigma_mode,
+        scheduler,
+        print_schedule,
+    ):
+        latent = latent_image.copy()
+        latent_samples = _fix_latent_channels(model, latent["samples"], latent)
+        latent["samples"] = latent_samples
+
+        noise = comfy.sample.prepare_noise(latent_samples, seed, latent.get("batch_index", None))
+        noise_mask = latent.get("noise_mask", None)
+
+        sigmas, resolved_mode, sigma_max = self._build_sigmas(model, steps, denoise, sigma_mode, scheduler)
+        if print_schedule:
+            print(
+                f"[MrFlow Multi] refine sigmas "
+                f"(mode={resolved_mode}, scheduler={scheduler}, sigma_max={sigma_max:.6g}): {sigmas.tolist()}"
+            )
+
+        sampler = comfy.samplers.sampler_object(sampler_name)
+        callback = None
+        if latent_preview is not None:
+            try:
+                callback = latent_preview.prepare_callback(model, sigmas.shape[-1] - 1)
+            except Exception:
+                callback = None
+        disable_pbar = not comfy.utils.PROGRESS_BAR_ENABLED
+
+        refined_samples = comfy.sample.sample_custom(
+            model,
+            noise,
+            cfg,
+            sampler,
+            sigmas,
+            positive,
+            negative,
+            latent_samples,
+            noise_mask=noise_mask,
+            callback=callback,
+            disable_pbar=disable_pbar,
+            seed=seed,
+        )
+
+        refined_latent = latent.copy()
+        refined_latent.pop("downscale_ratio_spacial", None)
+        refined_latent.pop("downscale_ratio_temporal", None)
+        refined_latent["samples"] = refined_samples
+
+        refined_image = vae.decode(refined_samples)
+        if len(refined_image.shape) == 5:
+            refined_image = refined_image.reshape(
+                -1,
+                refined_image.shape[-3],
+                refined_image.shape[-2],
+                refined_image.shape[-1],
+            )
+        return (refined_latent, refined_image)
+
+
+NODE_CLASS_MAPPINGS = {
+    "MrFlowSDXLPreset": MrFlowSDXLPreset,
+    "MrFlowIllustriousPreset": MrFlowIllustriousPreset,
+    "MrFlowPonyPreset": MrFlowPonyPreset,
+    "MrFlowFlux1Preset": MrFlowFlux1Preset,
+    "MrFlowFlux2Preset": MrFlowFlux2Preset,
+    "MrFlowAnimaPreset": MrFlowAnimaPreset,
+    "MrFlowZITPreset": MrFlowZITPreset,
+    "MrFlowMultiUpscaleEncode": MrFlowMultiUpscaleEncode,
+    "MrFlowMultiRefine": MrFlowMultiRefine,
+}
+
+NODE_DISPLAY_NAME_MAPPINGS = {
+    "MrFlowSDXLPreset": "SDXL MrFlow Preset",
+    "MrFlowIllustriousPreset": "Illustrious MrFlow Preset",
+    "MrFlowPonyPreset": "Pony MrFlow Preset",
+    "MrFlowFlux1Preset": "Flux 1 MrFlow Preset",
+    "MrFlowFlux2Preset": "Flux 2 MrFlow Preset",
+    "MrFlowAnimaPreset": "Anima MrFlow Preset",
+    "MrFlowZITPreset": "Z-Image Turbo MrFlow Preset",
+    "MrFlowMultiUpscaleEncode": "MrFlow Multi Upscale + Encode",
+    "MrFlowMultiRefine": "MrFlow Multi Refine",
+}

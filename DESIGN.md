@@ -35,7 +35,8 @@ Our pack must support eps-prediction SDXL-family too. Refine node gets a `sigma_
    (`_linear_sigmas`, `_shifted_sigmas` with flowmatch shift mu=0.25*(steps-1)).
    Raise a clear error if used on a model with sigma_max > 2 (wrong sigma space).
 3. `scheduler`: universal path. Add a `scheduler` input (comfy.samplers.KSampler.SCHEDULERS,
-   default `normal`; SDXL presets should suggest `karras`). Build:
+   default `normal`; keep `normal` for the refine pass — karras truncation at 1–3 steps
+   yields near-zero start sigmas, a no-op refine). Build:
    `new_steps = max(steps, int(steps/denoise)); s = calculate_sigmas(model_sampling, scheduler, new_steps); sigmas = s[-(steps+1):]`
    — identical semantics to KSampler `denoise`, so it is scheduler-consistent for any family.
 
@@ -55,7 +56,7 @@ Everything else (UpscaleEncode, preset plumbing, compat shims) mirrors Rebels 1:
   - **Illustrious** (`MrFlowIllustriousPreset`): same arch; cfg 5.5, stage1 26. Same preset shapes.
   - **Pony** (`MrFlowPonyPreset`): cfg 7.0, stage1 26.
   - **Flux 1** (`MrFlowFlux1Preset`): from upstream `flux1_mrflow.py`: dev `12plus1`
-    {denoise 0.12, stage1 12, refine 1, cfg 1.0}, dev `20plus1` {0.15, 20, 1, 1.0},
+    {denoise 0.12, stage1 12, refine 1, cfg 1.0}, dev `20plus1` {0.12, 20, 1, 1.0},
     schnell `4plus1` {0.11, 4, 1, 1.0}. (FluxGuidance lives in conditioning — README note.)
   - **Flux 2** (`MrFlowFlux2Preset`): from upstream `examples/flux2_mrflow.py` — use its exact
     numbers; klein-distilled preset cfg 1.0, base preset cfg per upstream.
