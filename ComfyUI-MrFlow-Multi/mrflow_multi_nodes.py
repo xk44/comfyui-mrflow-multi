@@ -22,6 +22,7 @@ try:
         scheduler_step_count,
         truncate_for_denoise,
     )
+    from .mrflow_multi_video import iter_frame_chunks
 except ImportError:  # pragma: no cover
     from mrflow_multi_sigmas import (
         direct_sigmas_for_sigma_max,
@@ -30,6 +31,7 @@ except ImportError:  # pragma: no cover
         scheduler_step_count,
         truncate_for_denoise,
     )
+    from mrflow_multi_video import iter_frame_chunks
 
 
 # ComfyUI-MrFlow-Multi
@@ -207,6 +209,169 @@ class MrFlowZITPreset(MrFlowMultiPresetBase):
     CATEGORY = "MrFlow/Multi/Z-Image Turbo"
 
 
+class MrFlowPonyV7Preset(MrFlowMultiPresetBase):
+    PRESETS = {
+        "base_25plus1": {"denoise": 0.12, "stage1_steps": 25, "refine_steps": 1, "cfg": 5.0},
+        "base_30plus2": {"denoise": 0.15, "stage1_steps": 30, "refine_steps": 2, "cfg": 5.0},
+    }
+    DEFAULT_PRESET = "base_25plus1"
+    CATEGORY = "MrFlow/Multi/Pony V7"
+
+
+class MrFlowChromaPreset(MrFlowMultiPresetBase):
+    PRESETS = {
+        "base_26plus1": {"denoise": 0.12, "stage1_steps": 26, "refine_steps": 1, "cfg": 4.0},
+        "base_30plus1": {"denoise": 0.15, "stage1_steps": 30, "refine_steps": 1, "cfg": 4.5},
+    }
+    DEFAULT_PRESET = "base_26plus1"
+    CATEGORY = "MrFlow/Multi/Chroma"
+
+
+class MrFlowSD35Preset(MrFlowMultiPresetBase):
+    PRESETS = {
+        "medium_28plus1": {"denoise": 0.12, "stage1_steps": 28, "refine_steps": 1, "cfg": 4.5},
+        "large_28plus1": {"denoise": 0.12, "stage1_steps": 28, "refine_steps": 1, "cfg": 4.0},
+    }
+    DEFAULT_PRESET = "medium_28plus1"
+    CATEGORY = "MrFlow/Multi/SD3.5"
+
+
+class MrFlowHiDreamPreset(MrFlowMultiPresetBase):
+    PRESETS = {
+        "full_28plus1": {"denoise": 0.12, "stage1_steps": 28, "refine_steps": 1, "cfg": 5.0},
+        "dev_16plus1": {"denoise": 0.12, "stage1_steps": 16, "refine_steps": 1, "cfg": 1.0},
+        "fast_8plus1": {"denoise": 0.11, "stage1_steps": 8, "refine_steps": 1, "cfg": 1.0},
+    }
+    DEFAULT_PRESET = "full_28plus1"
+    CATEGORY = "MrFlow/Multi/HiDream"
+
+
+class MrFlowLumina2Preset(MrFlowMultiPresetBase):
+    PRESETS = {
+        "base_24plus1": {"denoise": 0.12, "stage1_steps": 24, "refine_steps": 1, "cfg": 4.0},
+    }
+    DEFAULT_PRESET = "base_24plus1"
+    CATEGORY = "MrFlow/Multi/Lumina 2"
+
+
+class MrFlowKrea2Preset(MrFlowMultiPresetBase):
+    PRESETS = {
+        "base_12plus1": {"denoise": 0.12, "stage1_steps": 12, "refine_steps": 1, "cfg": 4.0},
+        "base_20plus1": {"denoise": 0.15, "stage1_steps": 20, "refine_steps": 1, "cfg": 4.0},
+        "turbo_8plus1": {"denoise": 0.11, "stage1_steps": 8, "refine_steps": 1, "cfg": 1.0},
+    }
+    DEFAULT_PRESET = "base_12plus1"
+    CATEGORY = "MrFlow/Multi/Krea-2"
+
+
+class MrFlowSanaPreset(MrFlowMultiPresetBase):
+    DESCRIPTION = "EXPERIMENTAL: Sana 32x DC-AE latent SR to re-encode roundtrip is unproven."
+    PRESETS = {
+        "base_20plus1": {"denoise": 0.12, "stage1_steps": 20, "refine_steps": 1, "cfg": 4.5},
+    }
+    DEFAULT_PRESET = "base_20plus1"
+    CATEGORY = "MrFlow/Multi/Sana"
+
+
+class MrFlowNoobAIPreset(MrFlowMultiPresetBase):
+    PRESETS = {
+        "base_25plus2": {"denoise": 0.15, "stage1_steps": 26, "refine_steps": 2, "cfg": 5.0},
+        "base_30plus3": {"denoise": 0.20, "stage1_steps": 26, "refine_steps": 3, "cfg": 5.0},
+    }
+    DEFAULT_PRESET = "base_25plus2"
+    DEFAULT_TARGET_WIDTH = 2048
+    DEFAULT_TARGET_HEIGHT = 2048
+    CATEGORY = "MrFlow/Multi/NoobAI"
+
+
+class MrFlowKolorsPreset(MrFlowMultiPresetBase):
+    PRESETS = {
+        "base_25plus2": {"denoise": 0.15, "stage1_steps": 25, "refine_steps": 2, "cfg": 5.0},
+    }
+    DEFAULT_PRESET = "base_25plus2"
+    DEFAULT_TARGET_WIDTH = 2048
+    DEFAULT_TARGET_HEIGHT = 2048
+    CATEGORY = "MrFlow/Multi/Kolors"
+
+
+class MrFlowPixArtSigmaPreset(MrFlowMultiPresetBase):
+    PRESETS = {
+        "base_20plus2": {"denoise": 0.15, "stage1_steps": 20, "refine_steps": 2, "cfg": 4.5},
+    }
+    DEFAULT_PRESET = "base_20plus2"
+    CATEGORY = "MrFlow/Multi/PixArt Sigma"
+
+
+class MrFlowSD15Preset(MrFlowMultiPresetBase):
+    PRESETS = {
+        "base_25plus2": {"denoise": 0.15, "stage1_steps": 25, "refine_steps": 2, "cfg": 7.0},
+    }
+    DEFAULT_PRESET = "base_25plus2"
+    DEFAULT_TARGET_WIDTH = 1024
+    DEFAULT_TARGET_HEIGHT = 1024
+    CATEGORY = "MrFlow/Multi/SD1.5"
+
+
+class MrFlowVideoPresetBase(MrFlowMultiPresetBase):
+    DEFAULT_FRAMES = 81
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        inputs = super().INPUT_TYPES()
+        inputs["required"] = dict(inputs["required"])
+        inputs["required"]["frames"] = ("INT", {"default": cls.DEFAULT_FRAMES, "min": 1, "max": MAX_RESOLUTION, "step": 1})
+        return inputs
+
+    RETURN_TYPES = MrFlowMultiPresetBase.RETURN_TYPES + ("INT",)
+    RETURN_NAMES = MrFlowMultiPresetBase.RETURN_NAMES + ("frames",)
+
+    def build(self, target_width: int, target_height: int, preset: str, upscale_factor: float, frames: int):
+        return super().build(target_width, target_height, preset, upscale_factor) + (int(frames),)
+
+
+class MrFlowWanPreset(MrFlowVideoPresetBase):
+    PRESETS = {
+        "t2v_20plus1": {"denoise": 0.12, "stage1_steps": 20, "refine_steps": 1, "cfg": 5.0},
+        "t2v_28plus1": {"denoise": 0.15, "stage1_steps": 28, "refine_steps": 1, "cfg": 5.0},
+    }
+    DEFAULT_PRESET = "t2v_20plus1"
+    DEFAULT_TARGET_WIDTH = 832
+    DEFAULT_TARGET_HEIGHT = 480
+    DEFAULT_FRAMES = 81
+    CATEGORY = "MrFlow/Multi/Wan"
+
+
+class MrFlowHunyuanVideoPreset(MrFlowVideoPresetBase):
+    PRESETS = {
+        "base_20plus1": {"denoise": 0.12, "stage1_steps": 20, "refine_steps": 1, "cfg": 1.0},
+    }
+    DEFAULT_PRESET = "base_20plus1"
+    DEFAULT_TARGET_WIDTH = 848
+    DEFAULT_TARGET_HEIGHT = 480
+    DEFAULT_FRAMES = 73
+    CATEGORY = "MrFlow/Multi/Hunyuan Video"
+
+
+class MrFlowLTXVPreset(MrFlowVideoPresetBase):
+    PRESETS = {
+        "base_20plus1": {"denoise": 0.12, "stage1_steps": 20, "refine_steps": 1, "cfg": 3.0},
+    }
+    DEFAULT_PRESET = "base_20plus1"
+    DEFAULT_TARGET_WIDTH = 768
+    DEFAULT_TARGET_HEIGHT = 512
+    DEFAULT_FRAMES = 97
+    CATEGORY = "MrFlow/Multi/LTXV"
+
+
+class MrFlowCogVideoXPreset(MrFlowVideoPresetBase):
+    PRESETS = {
+        "base_30plus2": {"denoise": 0.15, "stage1_steps": 30, "refine_steps": 2, "cfg": 6.0},
+    }
+    DEFAULT_PRESET = "base_30plus2"
+    DEFAULT_FRAMES = 49
+    CATEGORY = "MrFlow/Multi/CogVideoX"
+
+
 class MrFlowMultiUpscaleEncode:
     CATEGORY = "MrFlow/Multi"
 
@@ -237,6 +402,56 @@ class MrFlowMultiUpscaleEncode:
             for i in range(upscaled.shape[0]):
                 latent_batches.append(vae.encode(upscaled[i : i + 1]))
             encoded_latent = torch.cat(latent_batches, dim=0)
+        else:
+            encoded_latent = vae.encode(upscaled)
+        return (upscaled, {"samples": encoded_latent})
+
+
+class MrFlowVideoUpscaleEncode:
+    CATEGORY = "MrFlow/Multi"
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "image": ("IMAGE",),
+                "vae": ("VAE",),
+                "upscale_model": ("UPSCALE_MODEL",),
+                "target_width": ("INT", {"default": 1024, "min": 64, "max": MAX_RESOLUTION, "step": 16}),
+                "target_height": ("INT", {"default": 1024, "min": 64, "max": MAX_RESOLUTION, "step": 16}),
+                "resize_method": (["bicubic", "bilinear", "area", "nearest-exact"], {"default": "bicubic"}),
+                "sr_chunk_frames": ("INT", {"default": 8, "min": 1, "max": MAX_RESOLUTION}),
+                "tiled_encode": ("BOOLEAN", {"default": False}),
+                "tile_size": ("INT", {"default": 512, "min": 64, "max": MAX_RESOLUTION, "step": 64}),
+            }
+        }
+
+    RETURN_TYPES = ("IMAGE", "LATENT")
+    RETURN_NAMES = ("upscaled_image", "prepared_latent")
+    FUNCTION = "prepare"
+
+    def prepare(
+        self,
+        image,
+        vae,
+        upscale_model,
+        target_width: int,
+        target_height: int,
+        resize_method: str,
+        sr_chunk_frames: int,
+        tiled_encode: bool,
+        tile_size: int,
+    ):
+        upscaled_chunks = []
+        for start, end in iter_frame_chunks(int(image.shape[0]), int(sr_chunk_frames)):
+            upscaled_chunks.append(_run_upscale_model(upscale_model, image[start:end]))
+        upscaled = torch.cat(upscaled_chunks, dim=0)
+
+        if upscaled.shape[2] != target_width or upscaled.shape[1] != target_height:
+            upscaled = _resize_image(upscaled, target_width, target_height, method=resize_method)
+
+        if tiled_encode:
+            encoded_latent = vae.encode_tiled(upscaled, tile_x=int(tile_size), tile_y=int(tile_size))
         else:
             encoded_latent = vae.encode(upscaled)
         return (upscaled, {"samples": encoded_latent})
@@ -373,7 +588,23 @@ NODE_CLASS_MAPPINGS = {
     "MrFlowFlux2Preset": MrFlowFlux2Preset,
     "MrFlowAnimaPreset": MrFlowAnimaPreset,
     "MrFlowZITPreset": MrFlowZITPreset,
+    "MrFlowPonyV7Preset": MrFlowPonyV7Preset,
+    "MrFlowChromaPreset": MrFlowChromaPreset,
+    "MrFlowSD35Preset": MrFlowSD35Preset,
+    "MrFlowHiDreamPreset": MrFlowHiDreamPreset,
+    "MrFlowLumina2Preset": MrFlowLumina2Preset,
+    "MrFlowKrea2Preset": MrFlowKrea2Preset,
+    "MrFlowSanaPreset": MrFlowSanaPreset,
+    "MrFlowNoobAIPreset": MrFlowNoobAIPreset,
+    "MrFlowKolorsPreset": MrFlowKolorsPreset,
+    "MrFlowPixArtSigmaPreset": MrFlowPixArtSigmaPreset,
+    "MrFlowSD15Preset": MrFlowSD15Preset,
+    "MrFlowWanPreset": MrFlowWanPreset,
+    "MrFlowHunyuanVideoPreset": MrFlowHunyuanVideoPreset,
+    "MrFlowLTXVPreset": MrFlowLTXVPreset,
+    "MrFlowCogVideoXPreset": MrFlowCogVideoXPreset,
     "MrFlowMultiUpscaleEncode": MrFlowMultiUpscaleEncode,
+    "MrFlowVideoUpscaleEncode": MrFlowVideoUpscaleEncode,
     "MrFlowMultiRefine": MrFlowMultiRefine,
 }
 
@@ -385,6 +616,22 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "MrFlowFlux2Preset": "Flux 2 MrFlow Preset",
     "MrFlowAnimaPreset": "Anima MrFlow Preset",
     "MrFlowZITPreset": "Z-Image Turbo MrFlow Preset",
+    "MrFlowPonyV7Preset": "Pony V7 MrFlow Preset",
+    "MrFlowChromaPreset": "Chroma MrFlow Preset",
+    "MrFlowSD35Preset": "SD3.5 MrFlow Preset",
+    "MrFlowHiDreamPreset": "HiDream MrFlow Preset",
+    "MrFlowLumina2Preset": "Lumina 2 MrFlow Preset",
+    "MrFlowKrea2Preset": "Krea-2 MrFlow Preset",
+    "MrFlowSanaPreset": "Sana MrFlow Preset",
+    "MrFlowNoobAIPreset": "NoobAI MrFlow Preset",
+    "MrFlowKolorsPreset": "Kolors MrFlow Preset",
+    "MrFlowPixArtSigmaPreset": "PixArt Sigma MrFlow Preset",
+    "MrFlowSD15Preset": "SD1.5 MrFlow Preset",
+    "MrFlowWanPreset": "Wan MrFlow Preset",
+    "MrFlowHunyuanVideoPreset": "Hunyuan Video MrFlow Preset",
+    "MrFlowLTXVPreset": "LTXV MrFlow Preset",
+    "MrFlowCogVideoXPreset": "CogVideoX MrFlow Preset",
     "MrFlowMultiUpscaleEncode": "MrFlow Multi Upscale + Encode",
+    "MrFlowVideoUpscaleEncode": "MrFlow Video Upscale + Encode",
     "MrFlowMultiRefine": "MrFlow Multi Refine",
 }

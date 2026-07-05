@@ -1,7 +1,8 @@
 # ComfyUI-MrFlow-Multi
 
 ComfyUI custom nodes for MrFlow staged sampling across SDXL, Illustrious, Pony,
-Flux 1, Flux 2, Anima, and Z-Image Turbo.
+Flux, SD3.x, PixArt, Lumina, Krea, Sana, Wan, Hunyuan Video, LTXV, CogVideoX,
+and related image/video families.
 
 MrFlow pipeline:
 
@@ -16,6 +17,7 @@ patterns are based on RealRebelAI's ComfyUI-Rebels-MrFlow.
 ## Nodes
 
 - `MrFlowMultiUpscaleEncode`: image + VAE + upscale model to upscaled image and prepared latent.
+- `MrFlowVideoUpscaleEncode`: video frame batch + VAE + upscale model to upscaled frames and one temporally encoded latent batch.
 - `MrFlowMultiRefine`: family-aware refine pass with `sigma_mode`.
 - `MrFlowSDXLPreset`
 - `MrFlowIllustriousPreset`
@@ -24,6 +26,21 @@ patterns are based on RealRebelAI's ComfyUI-Rebels-MrFlow.
 - `MrFlowFlux2Preset`
 - `MrFlowAnimaPreset`
 - `MrFlowZITPreset`
+- `MrFlowPonyV7Preset`
+- `MrFlowChromaPreset`
+- `MrFlowSD35Preset`
+- `MrFlowHiDreamPreset`
+- `MrFlowLumina2Preset`
+- `MrFlowKrea2Preset`
+- `MrFlowSanaPreset`
+- `MrFlowNoobAIPreset`
+- `MrFlowKolorsPreset`
+- `MrFlowPixArtSigmaPreset`
+- `MrFlowSD15Preset`
+- `MrFlowWanPreset`
+- `MrFlowHunyuanVideoPreset`
+- `MrFlowLTXVPreset`
+- `MrFlowCogVideoXPreset`
 
 ## Sigma Modes
 
@@ -55,15 +72,47 @@ Presets are starting points, not validated quality targets for every checkpoint.
 | Flux 2        | `base4b_12plus1`: 0.12, 12 + 1, cfg 4.0; `base9b_12plus1`: 0.12, 12 + 1, cfg 4.0; `4b_4plus1`: 0.25, 4 + 1, cfg 1.0; `9b_4plus1`: 0.25, 4 + 1, cfg 1.0 |
 | Anima         | `base_16plus1`: 0.12, 16 + 1, cfg 4.0; `base_24plus1`: 0.15, 24 + 1, cfg 4.5                                                                           |
 | Z-Image Turbo | `9plus1`: 0.11, 9 + 1, cfg 1.0; `9plus2`: 0.13, 9 + 2, cfg 1.0; `12plus1`: 0.11, 12 + 1, cfg 1.0                                                       |
+| Pony V7       | `base_25plus1`: 0.12, 25 + 1, cfg 5.0; `base_30plus2`: 0.15, 30 + 2, cfg 5.0                                                                           |
+| Chroma        | `base_26plus1`: 0.12, 26 + 1, cfg 4.0; `base_30plus1`: 0.15, 30 + 1, cfg 4.5                                                                           |
+| SD3.5         | `medium_28plus1`: 0.12, 28 + 1, cfg 4.5; `large_28plus1`: 0.12, 28 + 1, cfg 4.0                                                                        |
+| HiDream       | `full_28plus1`: 0.12, 28 + 1, cfg 5.0; `dev_16plus1`: 0.12, 16 + 1, cfg 1.0; `fast_8plus1`: 0.11, 8 + 1, cfg 1.0                                      |
+| Lumina 2      | `base_24plus1`: 0.12, 24 + 1, cfg 4.0                                                                                                                   |
+| Krea-2        | `base_12plus1`: 0.12, 12 + 1, cfg 4.0; `base_20plus1`: 0.15, 20 + 1, cfg 4.0; `turbo_8plus1`: 0.11, 8 + 1, cfg 1.0                                    |
+| Sana          | `base_20plus1`: 0.12, 20 + 1, cfg 4.5                                                                                                                   |
+| NoobAI        | `base_25plus2`: 0.15, 26 + 2, cfg 5.0; `base_30plus3`: 0.20, 26 + 3, cfg 5.0                                                                           |
+| Kolors        | `base_25plus2`: 0.15, 25 + 2, cfg 5.0                                                                                                                   |
+| PixArt Sigma  | `base_20plus2`: 0.15, 20 + 2, cfg 4.5                                                                                                                   |
+| SD1.5         | `base_25plus2`: 0.15, 25 + 2, cfg 7.0                                                                                                                   |
+| Wan           | `t2v_20plus1`: 0.12, 20 + 1, cfg 5.0, 81 frames; `t2v_28plus1`: 0.15, 28 + 1, cfg 5.0, 81 frames                                                       |
+| Hunyuan Video | `base_20plus1`: 0.12, 20 + 1, cfg 1.0, 73 frames                                                                                                       |
+| LTXV          | `base_20plus1`: 0.12, 20 + 1, cfg 3.0, 97 frames                                                                                                       |
+| CogVideoX     | `base_30plus2`: 0.15, 30 + 2, cfg 6.0, 49 frames                                                                                                       |
 
 Flux 2 and Z-Image Turbo numbers are copied from the local upstream examples and Rebels
 reference specified in `DESIGN.md`. SDXL, Illustrious, Pony, Flux 1, and Anima are
 starting points from `DESIGN.md`; validate them against your target checkpoint.
+Krea-2 numbers are copied from `RebelsMrFlowKrea2Preset`. Other Phase 2 image and
+video numbers are unverified starting points from `DESIGN-PHASE2.md`.
+
+Sana is experimental: its 32x DC-AE latent SR to re-encode roundtrip is unproven.
+
+## Video
+
+`MrFlowVideoUpscaleEncode` treats ComfyUI video as an `IMAGE` frame batch
+`[T,H,W,C]`. It runs the SR model in chunks controlled by `sr_chunk_frames`, then
+encodes all upscaled frames in one temporal VAE call with `vae.encode(upscaled)`.
+When VRAM is tight, enable `tiled_encode` to call
+`vae.encode_tiled(upscaled, tile_x=tile_size, tile_y=tile_size)`.
+
+Per-frame SR flicker can happen before refine; the intended high-resolution refine
+pass is expected to re-cohere it, but this is unverified.
 
 ## Workflows
 
-The `workflows/` folder contains one 2x workflow per family. Replace placeholder model,
-text encoder, VAE, and upscale model filenames with installed files in your ComfyUI setup.
+The `workflows/` folder contains one 2x workflow per image family, plus Wan and LTXV
+video workflow starters. Hunyuan Video and CogVideoX have preset nodes but no bundled
+workflow; adapt the Wan/LTXV graph for those families. Replace placeholder model, text
+encoder, VAE, and upscale model filenames with installed files in your ComfyUI setup.
 
 Flux-family workflows include `FluxGuidance`. SDXL-family workflows use `KSampler`
 with `dpmpp_2m` and `karras` for stage 1, and `normal` on the refine node.
