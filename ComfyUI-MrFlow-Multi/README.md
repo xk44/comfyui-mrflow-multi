@@ -107,6 +107,32 @@ To drive an external sampler stack (e.g. `SamplerCustom` or RES4LYF chains) with
 exact MrFlow refine schedule, use `MrFlowSigmas` (MODEL + steps/denoise/sigma_mode →
 `SIGMAS` output) in place of `MrFlowMultiRefine`.
 
+## Composing with other optimizations
+
+Most inference optimizations are orthogonal to MrFlow and just work; two classes need
+care:
+
+**Step-caching (TeaCache, First-Block-Cache/Nunchaku FB-cache, EasyCache, wrapper
+caches for Wan/Hunyuan):** these assume one monotone denoise trajectory. MrFlow runs
+TWO trajectories (stage-1 low-res, then a 1–3 step refine at a different resolution
+and explicit sigmas). Apply caching to the **stage-1 model only** — a cache carried
+into the refine is stale (wrong resolution, wrong sigma range) and produces artifacts;
+on a 1-step refine it can't help anyway. If your caching node patches the MODEL,
+route the patched model to stage 1 and the unpatched model to `MrFlowMultiRefine`.
+
+**Distilled checkpoints / distill-LoRAs (Lightning, Hyper-SD, schnell, Turbo):**
+compose well (the MrFlow paper's headline claim) but bring their own sampler/CFG/
+scheduler contracts — e.g. SDXL-Lightning wants euler + sgm_uniform at cfg 1, and a
+distill-LoRA changes the effective sigma landscape. Use the distilled family's rules
+for stage 1 and keep the refine denoise low (≤0.15); dedicated distilled presets are
+planned once tuned on real outputs.
+
+Fully orthogonal (no interaction with MrFlow staging): attention kernels
+(SageAttention, FlashAttention-3), quantization (comfy-core fp8/fp4 via
+comfy_kitchen, GGUF, Nunchaku/SVDQuant — any loader that outputs a normal MODEL),
+and CFG shaping (APG, CFG-Zero*, guidance intervals) — though CFG tricks belong on
+stage 1; a 1–3 step refine has no interval to shape.
+
 ## Presets
 
 Presets are starting points, not validated quality targets for every checkpoint.
