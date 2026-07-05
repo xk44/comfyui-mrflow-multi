@@ -30,7 +30,7 @@ Licensed Apache-2.0, matching upstream.
 ## Install
 
 ```bash
-git clone https://github.com/<owner>/comfyui-mrflow-multi
+git clone https://github.com/xk44/comfyui-mrflow-multi
 ln -s "$(pwd)/comfyui-mrflow-multi/ComfyUI-MrFlow-Multi" /path/to/ComfyUI/custom_nodes/
 ```
 
@@ -50,6 +50,7 @@ encoder, VAE, and upscale model filenames.
 - `MrFlowMultiUpscaleEncode`: image + VAE + upscale model to upscaled image and prepared latent.
 - `MrFlowVideoUpscaleEncode`: video frame batch + VAE + upscale model to upscaled frames and one temporally encoded latent batch.
 - `MrFlowMultiRefine`: family-aware refine pass with `sigma_mode`.
+- `MrFlowSigmas`: exports the refine schedule as `SIGMAS` for external sampler stacks.
 - `MrFlowSDXLPreset`
 - `MrFlowIllustriousPreset`
 - `MrFlowPonyPreset`
@@ -142,7 +143,7 @@ Presets are starting points, not validated quality targets for every checkpoint.
 | SDXL          | `base_25plus2`: 0.15, 25 + 2, cfg 6.0; `base_30plus3`: 0.20, 30 + 3, cfg 6.0                                                                           |
 | Illustrious   | `base_25plus2`: 0.15, 26 + 2, cfg 5.5; `base_30plus3`: 0.20, 26 + 3, cfg 5.5                                                                           |
 | Pony          | `base_25plus2`: 0.15, 26 + 2, cfg 7.0; `base_30plus3`: 0.20, 26 + 3, cfg 7.0                                                                           |
-| Flux 1        | `dev_12plus1`: 0.12, 12 + 1, cfg 1.0; `dev_20plus1`: 0.15, 20 + 1, cfg 1.0; `schnell_4plus1`: 0.11, 4 + 1, cfg 1.0                                     |
+| Flux 1        | `dev_12plus1`: 0.12, 12 + 1, cfg 1.0; `dev_20plus1`: 0.12, 20 + 1, cfg 1.0; `schnell_4plus1`: 0.11, 4 + 1, cfg 1.0                                     |
 | Flux 2        | `base4b_12plus1`: 0.12, 12 + 1, cfg 4.0; `base9b_12plus1`: 0.12, 12 + 1, cfg 4.0; `4b_4plus1`: 0.25, 4 + 1, cfg 1.0; `9b_4plus1`: 0.25, 4 + 1, cfg 1.0 |
 | Anima         | `base_16plus1`: 0.12, 16 + 1, cfg 4.0; `base_24plus1`: 0.15, 24 + 1, cfg 4.5                                                                           |
 | Z-Image Turbo | `9plus1`: 0.11, 9 + 1, cfg 1.0; `9plus2`: 0.13, 9 + 2, cfg 1.0; `12plus1`: 0.11, 12 + 1, cfg 1.0                                                       |

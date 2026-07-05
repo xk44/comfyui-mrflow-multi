@@ -6,7 +6,7 @@ license = { file = "LICENSE" }
 dependencies = []
 
 [project.urls]
-Repository = "https://github.com/OWNER/comfyui-mrflow-multi"
+Repository = "https://github.com/xk44/comfyui-mrflow-multi"
 
 [tool.comfy]
 DisplayName = "MrFlow Multi"
